@@ -23,6 +23,8 @@
 # misc
 .DS_Store
 *.pem
+p key.txt
+/.incident-*/
 
 # debug
 npm-debug.log*

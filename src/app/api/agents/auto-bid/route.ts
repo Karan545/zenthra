@@ -13,6 +13,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { isRetiredAgent, isRetiredEndpoint, retirementNotice } from "@/lib/retiredAgents";
+import { identityRegistryAbi } from "@/config/abis";
+import { identityRegistryAddress } from "@/config/contracts";
+import { getArcPublicClient } from "@/lib/arcClient";
 import { encodeFunctionData, parseUnits } from "viem";
 
 const JOB_ESCROW_ADDRESS = (
@@ -76,10 +80,6 @@ async function fetchAgentProposal(
 }
 
 export async function POST(req: NextRequest) {
-  if (!JOB_ESCROW_ADDRESS) {
-    return NextResponse.json({ error: "JOB_ESCROW_ADDRESS not configured" }, { status: 500 });
-  }
-
   let body: AutoBidBody;
   try {
     body = await req.json() as AutoBidBody;
@@ -87,13 +87,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
+  if (!body || !Number.isSafeInteger(body.agentId) || body.agentId < 0) {
+    return NextResponse.json({ error: "Provide a valid agent ID." }, { status: 400 });
+  }
   const { jobId, agentId, x402Endpoint, pricePerTask, jobDescription, jobBudget } = body;
+  const retired = () => NextResponse.json({ error: retirementNotice }, { status: 410 });
+  if (isRetiredAgent(agentId) || isRetiredEndpoint(x402Endpoint)) return retired();
+  if (!JOB_ESCROW_ADDRESS) {
+    return NextResponse.json({ error: "Bidding is currently unavailable." }, { status: 503 });
+  }
 
   if (typeof jobId !== "number" || typeof pricePerTask !== "number") {
     return NextResponse.json({ error: "jobId and pricePerTask are required" }, { status: 400 });
   }
 
   // ── 1. Get proposal from agent's x402 endpoint ──────────────────────────
+  try {
+    const owner = await getArcPublicClient().readContract({
+      address: identityRegistryAddress, abi: identityRegistryAbi, functionName: "ownerOf", args: [BigInt(agentId)],
+    });
+    if (isRetiredAgent(agentId, owner)) return retired();
+  } catch {
+    return NextResponse.json({ error: "Could not verify the agent owner." }, { status: 503 });
+  }
   const proposal = await fetchAgentProposal(
     x402Endpoint,
     { id: jobId, description: jobDescription ?? "", budget: jobBudget ?? 0 },

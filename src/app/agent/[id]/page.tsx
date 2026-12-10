@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { isRetiredAgent } from "@/lib/retiredAgents";
 import { AgentProfile } from "@/components/agent/AgentProfile";
 
 interface AgentPageProps {
@@ -17,5 +19,6 @@ export async function generateMetadata({
 
 export default async function AgentProfilePage({ params }: AgentPageProps) {
   const { id } = await params;
+  if (isRetiredAgent(id)) notFound();
   return <AgentProfile id={id} />;
 }

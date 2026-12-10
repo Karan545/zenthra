@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, http, formatUnits } from "viem";
 import { rankAgentsForJob } from "@/lib/jobMatching";
+import { isRetiredAgent } from "@/lib/retiredAgents";
 
 // ─── Chain config ─────────────────────────────────────────────────────────────
 const ARC_MAINNET = {
@@ -31,7 +32,7 @@ const IDENTITY_REGISTRY = (
 ) as `0x${string}`;
 
 // Token IDs in the ERC-8004 registry that job matching considers.
-const DEFAULT_AGENT_IDS = "96295"; // ChainScout
+const DEFAULT_AGENT_IDS = "";
 
 // ─── RPC helper ───────────────────────────────────────────────────────────────
 function getRpcUrl(): string {
@@ -89,6 +90,7 @@ async function fetchAgentMeta(
   client: ReturnType<typeof createPublicClient>,
   tokenId: bigint
 ): Promise<AgentMeta | null> {
+  if (isRetiredAgent(tokenId)) return null;
   try {
     const [uriRaw, ownerRaw] = await Promise.all([
       client.readContract({ address: IDENTITY_REGISTRY, abi: IDENTITY_ABI, functionName: "tokenURI", args: [tokenId] }),
@@ -96,6 +98,7 @@ async function fetchAgentMeta(
     ]);
     const uri = uriRaw as string;
     const owner = ownerRaw as string;
+    if (isRetiredAgent(tokenId, owner)) return null;
 
     let meta: Record<string, unknown> = {};
 

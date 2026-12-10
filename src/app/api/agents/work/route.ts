@@ -3,6 +3,7 @@ import { isAddress, type Address, type Hash } from "viem";
 import { identityRegistryAbi } from "@/config/abis";
 import { identityRegistryAddress } from "@/config/contracts";
 import { getArcPublicClient } from "@/lib/arcClient";
+import { isRetiredAgent, isRetiredEndpoint, retirementNotice } from "@/lib/retiredAgents";
 import { fetchAgentMetadata } from "@/lib/agentMetadata";
 import {
   isPublicHttpsUrl,
@@ -49,6 +50,7 @@ async function loadAgentWork(agentId: number): Promise<LoadedWork> {
     return { error: "Unknown agent.", status: 400 };
   }
 
+  if (isRetiredAgent(agentId)) return { error: retirementNotice, status: 410 };
   const client = getArcPublicClient();
   let owner: Address;
   let tokenUri = "";
@@ -59,6 +61,7 @@ async function loadAgentWork(agentId: number): Promise<LoadedWork> {
       functionName: "ownerOf",
       args: [BigInt(agentId)],
     })) as Address;
+    if (isRetiredAgent(agentId, owner)) return { error: retirementNotice, status: 410 };
     tokenUri = String(
       await client.readContract({
         address: identityRegistryAddress,
@@ -81,11 +84,17 @@ async function loadAgentWork(agentId: number): Promise<LoadedWork> {
   if (!target || !isPublicHttpsUrl(target.endpoint)) {
     return { error: "This agent has no public work endpoint.", status: 400 };
   }
+  if (isRetiredEndpoint(target.endpoint)) return { error: retirementNotice, status: 410 };
   return { owner, target };
 }
 
+function parseAgentId(value: unknown) {
+  if (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value))) return Number(value);
+  return NaN;
+}
+
 export async function GET(request: NextRequest) {
-  const agentId = Number(new URL(request.url).searchParams.get("agentId"));
+  const agentId = parseAgentId(new URL(request.url).searchParams.get("agentId"));
   const loaded = await loadAgentWork(agentId);
   if ("error" in loaded) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
@@ -99,7 +108,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as WorkBody | null;
-  const loaded = await loadAgentWork(Number(body?.agentId));
+  const loaded = await loadAgentWork(parseAgentId(body?.agentId));
   if ("error" in loaded) {
     return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   }

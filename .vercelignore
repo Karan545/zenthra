@@ -1,0 +1,9 @@
+.git
+.incident-*
+.env*
+**/.env*
+**/p key.txt
+p key.txt
+**/*.pem
+node_modules
+.next

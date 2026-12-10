@@ -21,6 +21,7 @@ import {
 } from "@/lib/agentDisplay";
 import { shortenAddress } from "@/lib/format";
 import type { Agent } from "@/types/agent";
+import { isRetiredAgent } from "@/lib/retiredAgents";
 
 interface AgentProfileProps {
   id: string;
@@ -129,7 +130,7 @@ export function AgentProfile({ id }: AgentProfileProps) {
     );
   }
 
-  if (!agent) {
+  if (!agent || isRetiredAgent(agent.id, agent.owner)) {
     return (
       <div className="page-container py-16">
         <div className="card-surface rounded-2xl px-6 py-14 text-center sm:px-10">

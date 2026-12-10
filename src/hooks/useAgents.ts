@@ -11,6 +11,7 @@ import {
 } from "@/lib/agentDiscovery";
 import { getCategoryBySlug } from "@/data/categories";
 import type { Agent } from "@/types/agent";
+import { isRetiredAgent } from "@/lib/retiredAgents";
 
 export interface UseAgentsOptions {
   limit?: number;
@@ -57,7 +58,7 @@ function mergePublicAgents(published: Agent[], local: Agent[]): Agent[] {
       pricePerTask: chain.pricePerTask > 0 ? chain.pricePerTask : agent.pricePerTask,
     });
   }
-  return Array.from(byId.values());
+  return Array.from(byId.values()).filter((agent) => !isRetiredAgent(agent.id, agent.owner));
 }
 
 /**
