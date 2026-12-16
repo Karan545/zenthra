@@ -1,0 +1,9 @@
+{
+  "regions": ["bom1"],
+  "installCommand": "npm ci --ignore-scripts",
+  "functions": {
+    "src/app/api/agents/work/route.ts": {
+      "maxDuration": 60
+    }
+  }
+}

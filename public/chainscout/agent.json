@@ -1,0 +1,9 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "ChainScout",
+  "description": "Wallet activity reports from public blockchain data. Post a Zenthra escrow job tagged wallet report and include one EVM wallet address.",
+  "categories": ["data-analytics", "experimental"],
+  "capabilities": ["wallet report", "wallet activity", "public transaction history"],
+  "services": [],
+  "x402Support": false
+}

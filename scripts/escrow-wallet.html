@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zenthra · Deploy jobs escrow</title>
+<style>
+body{margin:0;background:#faf8f4;color:#20201c;font:16px/1.55 system-ui,sans-serif}main{max-width:650px;margin:8vh auto;padding:24px}h1{color:#86684c;font:500 2.4rem/1.15 Georgia,serif}button{padding:11px 17px;border:1px solid #3f3b33;border-radius:7px;background:#302c25;color:white;font:inherit;cursor:pointer}button:disabled{opacity:.55;cursor:default}code,output{overflow-wrap:anywhere}section{margin:24px 0;padding:18px 20px;border:1px solid #d9d1c5;border-radius:12px;background:white}dt{color:#675c50}dd{margin:0 0 10px}label{display:block;margin:12px 0}a{color:#775333}#status{white-space:pre-line}
+</style></head>
+<body><main><h1>Deploy the Zenthra jobs escrow</h1>
+<p>Use a browser wallet on Arc Mainnet to create the contract for owner-authorized automatic bids. The wallet pays a one-time deployment fee in native USDC.</p>
+<button id="connect">Connect wallet and check fee</button>
+<section id="review" hidden><dl><dt>Deployment wallet</dt><dd><code id="wallet"></code></dd><dt>Wallet balance</dt><dd id="balance"></dd><dt>Estimated network fee</dt><dd id="estimate"></dd><dt>Verified contract fingerprint</dt><dd><code id="fingerprint"></code></dd></dl>
+<label><input id="confirm" type="checkbox"> I want to deploy this contract and pay the network fee.</label>
+<button id="deploy" disabled>Review deployment in wallet</button></section>
+<p id="status" role="status"></p><a id="explorer" hidden target="_blank" rel="noopener noreferrer">View deployment on Arc Explorer</a></main>
+<script>
+const el = id => document.getElementById(id);
+const saved = 'zenthra-policy-v2-deployment';
+let quote, account, signing = false, pending = localStorage.getItem(saved);
+function message(text) { el('status').textContent = text; }
+function update() { el('deploy').disabled = signing || Boolean(pending) || !quote?.funded || !el('confirm').checked; }
+async function verify(hash) {
+  el('explorer').href = 'https://explorer.arc.io/tx/' + hash;
+  el('explorer').hidden = false;
+  try {
+    const result = await fetch('/receipt?hash=' + encodeURIComponent(hash));
+    const body = await result.json();
+    if (result.status === 202) { message(body.message); setTimeout(() => verify(hash), 2200); return; }
+    if (!result.ok) {
+      message(body.message);
+      if (result.status === 422) { localStorage.removeItem(saved); pending = null; el('connect').disabled = false; }
+      return;
+    }
+    message('Deployment verified. Share this public transaction hash with Zenthra to finish activation.\n' + hash + '\nEscrow ' + body.address + '\nArc block ' + body.block);
+  } catch { message('The receipt is temporarily unavailable. Reload this page to check the saved transaction.'); }
+}
+el('connect').onclick = async () => {
+  el('review').hidden = true; el('connect').disabled = true; message('Checking Arc Mainnet…');
+  try {
+    const provider = window.ethereum;
+    if (!provider) throw Error('Open this page in a browser with your wallet extension enabled.');
+    [account] = await provider.request({method:'eth_requestAccounts'});
+    if (Number(await provider.request({method:'eth_chainId'})) !== 5042) {
+      try { await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x13b2'}]}); }
+      catch (err) {
+        if (err.code !== 4902) throw err;
+        await provider.request({method:'wallet_addEthereumChain',params:[{chainId:'0x13b2',chainName:'Arc Mainnet',nativeCurrency:{name:'USD Coin',symbol:'USDC',decimals:18},rpcUrls:['https://rpc.mainnet.arc.io'],blockExplorerUrls:['https://explorer.arc.io']}]});
+        await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x13b2'}]});
+      }
+    }
+    const result = await fetch('/quote?from=' + encodeURIComponent(account));
+    quote = await result.json();
+    if (!result.ok) throw Error(quote.message);
+    el('wallet').textContent = account; el('balance').textContent = quote.balance + ' USDC';
+    el('estimate').textContent = quote.estimate + ' USDC'; el('fingerprint').textContent = quote.hash;
+    el('review').hidden = false; el('confirm').checked = false; update();
+    message(quote.funded ? 'Review the estimate. Your wallet will show the final fee before you sign.' : 'This wallet needs more native USDC for deployment. Fund it or select another wallet, then check again.');
+  } catch (err) { message(err.code === 4001 ? 'Wallet request cancelled.' : err.code ? 'Select Arc Mainnet in your wallet and try again.' : err.message); }
+  finally { el('connect').disabled = false; }
+};
+el('confirm').onchange = update;
+el('deploy').onclick = async () => {
+  if (signing || el('deploy').disabled || !quote?.funded || pending) return;
+  signing = true; el('confirm').disabled = true; update(); el('connect').disabled = true;
+  try {
+    const provider = window.ethereum;
+    const [active] = await provider.request({method:'eth_accounts'});
+    if (active?.toLowerCase() !== account.toLowerCase() || Number(await provider.request({method:'eth_chainId'})) !== 5042) throw Error('The wallet or network changed. Check the fee again.');
+    const hash = await provider.request({method:'eth_sendTransaction',params:[{from:account,chainId:'0x13b2',value:'0x0',data:quote.data}]});
+    pending = hash; localStorage.setItem(saved, hash); el('review').hidden = true; await verify(hash);
+  } catch (err) { message(err.code === 4001 ? 'Deployment cancelled in the wallet.' : 'Check your wallet activity before trying again.'); }
+  finally { signing = false; if (!pending) { el('connect').disabled = false; el('confirm').disabled = false; el('confirm').checked = false; update(); } }
+};
+if (pending) { el('connect').disabled = true; void verify(pending); }
+</script></body></html>

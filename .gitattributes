@@ -1,0 +1,2 @@
+# Stable source hashes for reproducible contract builds.
+*.sol text eol=lf

@@ -1,0 +1,19 @@
+# Build
+cache/
+out/
+
+broadcast/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Coverage
+lcov.info
+lib/
